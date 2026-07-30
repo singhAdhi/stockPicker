@@ -66,4 +66,7 @@ EXPOSE 4000
 # ─────────────────────────────────────
 # This is like typing "node src/index.js" in terminal
 # But automatic when container starts
-CMD ["node", "src/index.js"]
+# CMD ["node", "src/index.js"]
+
+# Change the last line of your Dockerfile to this:
+CMD npx prisma migrate deploy && node src/index.js
