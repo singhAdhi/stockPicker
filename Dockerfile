@@ -11,7 +11,7 @@
 # Regular ubuntu image = 900MB
 # Alpine = 5MB
 # Smaller image = faster upload/download
-FROM node:20-alpine
+FROM node:22-alpine
 
 # ─────────────────────────────────────
 # Step 2: Where should we work inside the container?
