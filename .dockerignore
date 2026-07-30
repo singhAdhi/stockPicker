@@ -1,0 +1,12 @@
+# .dockerignore
+# Like .gitignore but for Docker
+# Files listed here are NOT copied into image
+
+node_modules
+.env
+*.log
+logs/
+.git
+.gitignore
+README.md
+prisma/migrations

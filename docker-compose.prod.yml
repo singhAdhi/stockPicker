@@ -1,0 +1,138 @@
+# docker-compose.prod.yml
+
+# What version of compose file format
+version: '3.8'
+
+# All services (containers) that make up our app
+services:
+
+  # ─────────────────────────────────────
+  # SERVICE 1: PostgreSQL Database
+  # ─────────────────────────────────────
+  postgres:
+    # Use official PostgreSQL 15 image from Docker Hub
+    # Docker will pull this automatically
+    image: postgres:15-alpine
+
+    # Give this container a name
+    container_name: stock-postgres
+
+    # If container crashes, restart it
+    # unless we manually stopped it
+    restart: unless-stopped
+
+    # Environment variables inside container
+    # PostgreSQL uses these to set up
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+
+    # Persist data on disk
+    # Even if container is deleted, data survives
+    # postgres-data is a Docker managed volume
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+    # NO ports section
+    # PostgreSQL is NOT accessible from outside
+    # Only other containers can reach it
+    # This is production security
+
+    # How to check if PostgreSQL is ready
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      retries: 5
+
+    # This service is on the internal network
+    networks:
+      - internal
+
+  # ─────────────────────────────────────
+  # SERVICE 2: Redis
+  # ─────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: stock-redis
+    restart: unless-stopped
+
+    # Start Redis with password
+    command: redis-server --requirepass ${REDIS_PASSWORD}
+
+    volumes:
+      - redis-data:/data
+
+    # NO ports section
+    # Only accessible internally
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      retries: 5
+
+    networks:
+      - internal
+
+  # ─────────────────────────────────────
+  # SERVICE 3: Your Express Backend
+  # ─────────────────────────────────────
+  backend:
+    # Instead of building locally, pull image from Docker Hub
+    # DOCKER_IMAGE will be: yourusername/stock-app
+    # IMAGE_TAG will be: latest or specific version
+    image: ${DOCKER_IMAGE}:${IMAGE_TAG}
+
+    container_name: stock-backend
+    restart: unless-stopped
+
+    # Expose port 4000 to the server
+    # Server can now reach it at localhost:4000
+    # Later Nginx will forward user traffic here
+    ports:
+      - "4000:4000"
+
+    # Environment variables for your app
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+
+      # Notice DATABASE_URL uses "postgres" as hostname
+      # Not localhost!
+      # Because inside Docker network,
+      # containers find each other by service name
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+
+      # Same for Redis
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: 7d
+      FRONTEND_URL: ${FRONTEND_URL}
+
+    # Wait for postgres and redis to be healthy
+    # before starting backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    networks:
+      - internal
+
+# ─────────────────────────────────────
+# NETWORKS
+# ─────────────────────────────────────
+# Internal network for containers to talk to each other
+networks:
+  internal:
+    driver: bridge
+
+# ─────────────────────────────────────
+# VOLUMES
+# ─────────────────────────────────────
+# Persistent storage
+# Data survives even if containers are deleted
+volumes:
+  postgres-data:
+  redis-data:
